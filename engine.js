@@ -44,12 +44,25 @@
   // These labels end in a letter that looks like a name initial.
   const LETTER_LABEL = /\b(?:vitamin|hepatitis|influenza|flu|strep|world war|type|group|grade|class|plan|team|phase|stage|part|section|appendix)\s+[A-Z]\.$/i;
 
+  // Keep the engine usable in browsers that don't support Unicode sets.
+  let emojiRun, emoji;
+  try {
+    emoji = new RegExp(String.raw`\p{RGI_Emoji}`, 'gv');
+    emojiRun = new RegExp(String.raw`(?:${emoji.source}\uFE0F?[\p{Zs}\t]*)+`, 'gv');
+  } catch { /* Fall back to punctuation and line breaks. */ }
+
+  // Flags and hearts often precede a name. Check the first character of each whole emoji.
+  const FLAG_OR_HEART = /^[\p{Regional_Indicator}🏳🏴🏁🚩🎌❤♥❣💕💞💓💗💖💘💝💟💔🩷🧡💛💚💙🩵💜🤎🖤🩶🤍]/u;
+
   function splitSentences(text) {
     const sentences = [];
-    // Match whole emoji sequences, including flags and joined characters, before checking the next word.
-    const lines = text.replace(/(?:\p{RGI_Emoji}\uFE0F?[\p{Zs}\t]*)+/gv, (run, start) =>
-      /^\p{Lu}/u.test(text.slice(start + run.length)) ? '\n' : run);
-    for (const line of lines.split(/\r?\n/)) {
+    if (emojiRun) {
+      text = text.replace(emojiRun, (run, start) => {
+        if (!/^\p{Lu}/u.test(text.slice(start + run.length))) return run;
+        return run.match(emoji).every(symbol => FLAG_OR_HEART.test(symbol)) ? run : '\n';
+      });
+    }
+    for (const line of text.split(/\r?\n/)) {
       let current = '';
       // A sentence ends at . ! ? or … followed by a space, so 3.5 and example.com stay whole.
       for (const piece of line.split(/(?<=[.!?…]["”’')\]]*)\s+/)) {

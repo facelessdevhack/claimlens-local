@@ -20,13 +20,42 @@ test('a Unicode ellipsis ends a sentence unless followed by lowercase text', () 
 test('splits claims at emoji before a capital letter, keeping complete sequences together', () => {
   const first = 'The bridge closed today';
   const second = 'The road opened today';
-  for (const separator of ['😱', '😱🚧', '🇫🇷 👩🏽‍🔬', '🏳️‍🌈', '1️⃣', '☕️\u00a0']) {
+  for (const separator of ['😱', '😱🚧', '🇫🇷 👩🏽‍🔬', '🇫🇷🚧', '1️⃣', '☕️\u00a0']) {
     assert.deepEqual(splitSentences(`${first} ${separator} ${second}`), [first, second]);
   }
   assert.deepEqual(splitSentences('Les prix baissent📉Élodie le confirme.'), ['Les prix baissent', 'Élodie le confirme.']);
   const { claims } = extractClaims(`${first} 😱 ${second}`);
   assert.deepEqual(claims.map(claim => claim.text), [first, second]);
   assert.deepEqual(claims.map(claim => claim.query), ['bridge closed', 'road opened']);
+});
+
+test('keeps flags and hearts with the names that follow them', () => {
+  for (const sentence of [
+    'We flew from 🇫🇷 France to 🇮🇳 India',
+    'Tourists ❤️ New York in spring',
+    'Fans 🇨🇦 💙 Toronto in winter',
+    'The parade 🏳️‍🌈 Starts at noon'
+  ]) {
+    assert.deepEqual(splitSentences(sentence), [sentence]);
+  }
+});
+
+test('keeps punctuation splitting when the browser cannot compile emoji sequences', () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const context = {
+    ClaimLensRules: require('../rules.js'),
+    RegExp: class extends RegExp {
+      constructor(pattern, flags) {
+        if (flags?.includes('v')) throw new SyntaxError('Unsupported flag');
+        super(pattern, flags);
+      }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../engine.js'), 'utf8'), context);
+  const first = 'The bridge closed today 😱 The road opened today.';
+  const sentences = context.ClaimLensEngine.splitSentences(first + ' Shops stayed open.');
+  assert.deepEqual([...sentences], [first, 'Shops stayed open.']);
 });
 
 test('keeps emoji within a sentence and does not treat plain digits as emoji', () => {
