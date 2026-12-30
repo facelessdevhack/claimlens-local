@@ -15,6 +15,7 @@ It is based on [ClaimLens](https://github.com/steventeng2022/claimlens), a Tradi
 ## What it does
 
 - Splits text into up to eight claims and sets opinions aside.
+- Lets you edit a claim or split it in two. Put the cursor where the second claim starts and choose **Split at cursor**. Review both parts before saving. Existing sources stay with the first claim.
 - Flags warning signs, such as unnamed sources, absolute wording, cause-and-effect claims, sensational wording and appeals to common knowledge, each with a question to answer.
 - Suggests search words and links to Google Fact Check, Snopes, Full Fact, Google Scholar and Wikipedia.
 - Sets each claim's status from the sources you add: supported, contradicted, sources disagree, missing context, out of date or no evidence yet.

@@ -94,6 +94,26 @@
   </main>
 
   <footer><div class="brand"><span class="brand-mark">C</span><span>ClaimLens</span></div><p>ClaimLens uses fixed rules to find things worth checking. It can miss things or get them wrong.</p><span>© 2026 ClaimLens</span></footer>
+  <dialog id="claimEditor" aria-labelledby="editTitle">
+    <form id="editForm">
+      <h2 id="editTitle">Edit or split claim</h2>
+      <label class="field-label" for="firstClaim">Claim text</label>
+      <textarea class="field" id="firstClaim" rows="3" required autofocus></textarea>
+      <div id="splitOptions">
+        <button type="button" class="share-btn" id="splitClaim">Split at cursor</button>
+        <p>Place the cursor where the second claim should start.</p>
+      </div>
+      <div id="secondPart" hidden>
+        <label class="field-label" for="secondClaim">Second claim</label>
+        <textarea class="field" id="secondClaim" rows="3" required disabled></textarea>
+      </div>
+      <p id="editSources">Existing sources stay with the first claim. Check that they still apply.</p>
+      <div class="edit-actions">
+        <button type="button" class="text-btn" id="cancelEdit">Cancel</button>
+        <button type="submit" class="primary-btn">Save changes</button>
+      </div>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status"></div>
   <script src="rules.js"></script>
   <script src="engine.js"></script>

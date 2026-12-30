@@ -41,6 +41,8 @@ function loadApp({ writeFails = false, readFails = false, initialTheme = null, p
         },
         addEventListener(name, handler) { this.listeners[name] = handler; },
         querySelector: () => null,
+        showModal() { this.open = true; },
+        close() { this.open = false; },
         focus() { document.activeElement = this; },
         scrollIntoView() {}
       });
@@ -257,4 +259,75 @@ test('English text gets no language note', () => {
     app.element('#analyzeBtn').listeners.click();
     assert.doesNotMatch(app.element('#reportNotes').innerHTML, /English/);
   }
+});
+
+function openEditor(app, index = 0) {
+  const button = { focus() {}, dataset: { action: 'edit-claim' }, closest: () => ({ dataset: { claim: String(index) } }) };
+  app.element('#claimsList').listeners.click({ target: { closest: () => button } });
+}
+
+function saveEdit(app) {
+  app.element('#editForm').listeners.submit({ preventDefault() {} });
+}
+
+test('editing a claim refreshes the checks, search and saved report while keeping its sources', async () => {
+  const app = loadApp();
+  app.element('#claimInput').value = example;
+  app.element('#analyzeBtn').listeners.click();
+  submitSource(app);
+  openEditor(app);
+  assert.equal(app.element('#firstClaim').value, example.slice(0, -1));
+  app.element('#firstClaim').value = '  The library sold 40 tickets  ';
+  saveEdit(app);
+
+  const [report] = JSON.parse(app.storage.get('claimlens-local-history'));
+  assert.equal(report.claims.length, 1);
+  const [claim] = report.claims;
+  assert.equal(claim.text, 'The library sold 40 tickets');
+  assert.deepEqual(claim.flags, ['number']);
+  assert.equal(claim.query, 'library sold tickets');
+  assert.equal(claim.evidence[0].title, 'Sample source');
+  assert.match(app.element('#claimsList').innerHTML, /Specific number/);
+  assert.equal(app.document.activeElement, app.element('[data-claim="0"] h3'));
+  await app.element('#copyBtn').listeners.click();
+  assert.match(app.copied[0], /The library sold 40 tickets/);
+});
+
+test('splitting inserts a claim in place without duplicating evidence or losing the next claim', () => {
+  const app = loadApp();
+  app.element('#claimInput').value = 'The library sold 40 tickets and is always open. The library closed last March.';
+  app.element('#analyzeBtn').listeners.click();
+  submitSource(app);
+  openEditor(app);
+  const first = app.element('#firstClaim');
+  first.selectionStart = first.value.indexOf('and');
+  app.element('#splitClaim').listeners.click();
+  assert.equal(first.value, 'The library sold 40 tickets');
+  assert.equal(app.element('#secondClaim').value, 'and is always open');
+  app.element('#secondClaim').value = 'The library is always open';
+  saveEdit(app);
+
+  const [{ claims }] = JSON.parse(app.storage.get('claimlens-local-history'));
+  assert.deepEqual(claims.map(c => c.text), ['The library sold 40 tickets', 'The library is always open', 'The library closed last March']);
+  assert.deepEqual(claims.map(c => c.evidence.length), [1, 0, 0]);
+  assert.deepEqual(claims[0].flags, ['number']);
+  assert.deepEqual(claims[1].flags, ['absolute']);
+  assert.equal(claims[1].query, 'library open');
+  assert.equal(app.element('#sourcedCount').textContent, '1 / 3');
+  openEditor(app, 1);
+  assert.equal(app.element('#firstClaim').value, claims[1].text);
+  assert.equal(app.element('#secondClaim').disabled, true);
+});
+
+test('an edit is still copyable when storage is blocked', async () => {
+  const app = loadApp({ writeFails: true });
+  app.element('#claimInput').value = example;
+  app.element('#analyzeBtn').listeners.click();
+  openEditor(app);
+  app.element('#firstClaim').value = 'Local <edition>';
+  saveEdit(app);
+  assert.match(app.element('#toast').textContent, /not saved/i);
+  assert.match(app.element('#claimsList').innerHTML, /Local &lt;edition&gt;/);
+  await app.element('#copyBtn').listeners.click();
+  assert.match(app.copied[0], /Local <edition>/);
 });

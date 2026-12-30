@@ -126,6 +126,7 @@ function formHTML(claim, index) {
     </details>
     <div class="claim-actions">
       <button class="text-btn" type="button" data-action="toggle-opinion">${claim.opinion ? 'Mark as a claim' : 'Mark as opinion'}</button>
+      <button class="text-btn" type="button" data-action="edit-claim">Edit or split</button>
       <button class="text-btn" type="button" data-action="remove-claim">Remove claim</button>
     </div>`;
 }
@@ -272,6 +273,62 @@ $('#claimsList').addEventListener('submit', event => {
   if (saved) showToast('Source added');
 });
 
+const editor = $('#claimEditor');
+const firstClaim = $('#firstClaim');
+const secondClaim = $('#secondClaim');
+let editingIndex;
+
+function editClaim(index) {
+  editingIndex = index;
+  const claim = current.claims[index];
+  firstClaim.value = claim.text;
+  secondClaim.value = '';
+  secondClaim.disabled = true;
+  $('#secondPart').hidden = true;
+  $('#splitOptions').hidden = false;
+  $('#editSources').hidden = !claim.evidence.length;
+  editor.showModal();
+}
+
+$('#cancelEdit').addEventListener('click', () => editor.close());
+$('#splitClaim').addEventListener('click', () => {
+  const at = firstClaim.selectionStart;
+  // If the cursor is at either end, leave the first claim intact for editing.
+  const before = firstClaim.value.slice(0, at).trim();
+  const after = firstClaim.value.slice(at).trim();
+  if (before && after) {
+    firstClaim.value = before;
+    secondClaim.value = after;
+  }
+  $('#splitOptions').hidden = true;
+  $('#secondPart').hidden = false;
+  secondClaim.disabled = false;
+  secondClaim.focus();
+});
+
+$('#editForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const original = current.claims[editingIndex];
+  const fields = secondClaim.disabled ? [firstClaim] : [firstClaim, secondClaim];
+  const empty = fields.find(field => !field.value.trim());
+  if (empty) { empty.value = ''; empty.reportValidity(); return; }
+
+  const claims = fields.map((field, i) => {
+    const text = field.value.trim();
+    // Preserve custom search words if the reader hasn't changed the text.
+    if (i === 0 && text === original.text) return original;
+    const base = i === 0 ? original : { evidence: [], opinion: false };
+    return { ...base, text, flags: ClaimLensEngine.findFlags(text), query: ClaimLensEngine.keywords(text) };
+  });
+  current.claims.splice(editingIndex, 1, ...claims);
+  editor.close();
+  const saved = updateReport();
+  const heading = $(`[data-claim="${editingIndex}"] h3`);
+  heading.tabIndex = -1;
+  restoreClaimFocus(heading);
+  if (saved) showToast(claims.length === 2 ? 'Claim split' : 'Claim updated');
+});
+
 function restoreClaimFocus(target) {
   target.focus({ preventScroll: true });
   target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
@@ -288,6 +345,10 @@ $('#claimsList').addEventListener('click', event => {
     const saved = updateReport();
     restoreClaimFocus($(`[data-claim="${index}"] summary`));
     if (saved) showToast('Source removed');
+  } else if (action === 'edit-claim') {
+    // WebKit doesn't focus clicked buttons. Give the dialog a return target on cancel.
+    button.focus({ preventScroll: true });
+    editClaim(index);
   } else if (action === 'toggle-opinion') {
     claim.opinion = !claim.opinion;
     updateReport();
@@ -380,6 +441,7 @@ if (savedTheme === 'dark' || savedTheme === 'light') {
 }
 
 function syncFromHash() {
+  if (editor.open) editor.close();
   const hash = location.hash;
   const savedId = hash.match(/^#report=(.+)$/)?.[1];
   if (savedId) {
