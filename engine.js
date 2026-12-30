@@ -46,7 +46,10 @@
 
   function splitSentences(text) {
     const sentences = [];
-    for (const line of text.split(/\r?\n/)) {
+    // Match whole emoji sequences, including flags and joined characters, before checking the next word.
+    const lines = text.replace(/(?:\p{RGI_Emoji}\uFE0F?[\p{Zs}\t]*)+/gv, (run, start) =>
+      /^\p{Lu}/u.test(text.slice(start + run.length)) ? '\n' : run);
+    for (const line of lines.split(/\r?\n/)) {
       let current = '';
       // A sentence ends at . ! ? or … followed by a space, so 3.5 and example.com stay whole.
       for (const piece of line.split(/(?<=[.!?…]["”’')\]]*)\s+/)) {

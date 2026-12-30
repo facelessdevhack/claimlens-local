@@ -17,6 +17,24 @@ test('a Unicode ellipsis ends a sentence unless followed by lowercase text', () 
   assert.deepEqual(extractClaims('Prices rose sharply… The bank acted quickly.').claims.map(claim => claim.text), ['Prices rose sharply', 'The bank acted quickly']);
 });
 
+test('splits claims at emoji before a capital letter, keeping complete sequences together', () => {
+  const first = 'The bridge closed today';
+  const second = 'The road opened today';
+  for (const separator of ['😱', '😱🚧', '🇫🇷 👩🏽‍🔬', '🏳️‍🌈', '1️⃣', '☕️\u00a0']) {
+    assert.deepEqual(splitSentences(`${first} ${separator} ${second}`), [first, second]);
+  }
+  assert.deepEqual(splitSentences('Les prix baissent📉Élodie le confirme.'), ['Les prix baissent', 'Élodie le confirme.']);
+  const { claims } = extractClaims(`${first} 😱 ${second}`);
+  assert.deepEqual(claims.map(claim => claim.text), [first, second]);
+  assert.deepEqual(claims.map(claim => claim.query), ['bridge closed', 'road opened']);
+});
+
+test('keeps emoji within a sentence and does not treat plain digits as emoji', () => {
+  for (const sentence of ['I love 🍕 and pasta', 'A team of 👩‍🔬 researchers', 'We saw 🇮🇳 and 🇫🇷', 'About 30 London buses stopped.']) {
+    assert.deepEqual(splitSentences(sentence), [sentence]);
+  }
+});
+
 test('abbreviations do not end a sentence', () => {
   assert.deepEqual(splitSentences('Dr. Smith said it is safe. It is not.'), ['Dr. Smith said it is safe.', 'It is not.']);
   assert.deepEqual(splitSentences('The U.S. economy grew. It began on Jan. 5 last year.'), ['The U.S. economy grew.', 'It began on Jan. 5 last year.']);
