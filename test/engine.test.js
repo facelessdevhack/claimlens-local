@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { extractClaims, notEnglish, splitSentences, keywords, claimStatus, searchLinks, webAddress, toMarkdown, MAX_CLAIMS } = require('../engine.js');
+const { extractClaims, notEnglish, findMatches, findFlags, splitSentences, keywords, claimStatus, searchLinks, webAddress, toMarkdown, MAX_CLAIMS } = require('../engine.js');
 
 const claimWith = (...relationships) => ({ text: 'x', flags: [], evidence: relationships.map(relationship => ({ title: 't', relationship })) });
 
@@ -274,4 +274,34 @@ test('the language check stays fast on long unusual text', () => {
   const start = Date.now();
   for (const text of [' '.repeat(50000), 'A'.repeat(50000), 'A de '.repeat(10000), 'é'.repeat(50000), "a'".repeat(25000), 'A' + ' de'.repeat(16000)]) notEnglish(`Word ${text} word`);
   assert.ok(Date.now() - start < 2000);
+});
+
+const found = text => findMatches(text).map(match => `${match.id}: ${text.slice(match.start, match.end)}`);
+
+test('each sign knows which words caused it', () => {
+  assert.deepEqual(found('New research proves that coffee improves memory by 40%'),
+    ['recency: New research', 'vague-source: research proves', 'cause: improves', 'number: 40%']);
+  assert.deepEqual(findMatches('It fell by 40% and 1.5 million'), [{ id: 'number', start: 11, end: 14 }, { id: 'number', start: 19, end: 30 }]);
+  assert.deepEqual(found('The sky is blue'), []);
+});
+
+test('word positions are right after ignored text', () => {
+  assert.deepEqual(found('On October 1, 2024 the B12 trial cost $5'), ['date: October 1, 2024', 'number: $5']);
+  assert.deepEqual(found('In 2019 and in 2020, 30 people with COVID-19 left'), ['date: 2019', 'date: 2020', 'number: 30']);
+});
+
+test('matches of one sign that overlap or touch become one', () => {
+  assert.deepEqual(found('Prices rose 40 percent'), ['number: 40 percent']);
+  assert.deepEqual(found('Everyone knows it’s 100% safe').filter(item => /absolute|common/.test(item)),
+    ['absolute: Everyone', 'common-knowledge: Everyone knows', 'absolute: 100%']);
+});
+
+test('curly quotes, emoji and accents do not move the positions', () => {
+  assert.deepEqual(found('🔥 “Zoë” won’t say: it’s common knowledge that Café Nº 5 kills'), ['common-knowledge: it’s common knowledge', 'number: 5', 'cause: kills']);
+});
+
+test('the signs are the same as the marked words', () => {
+  for (const text of ['Experts say it always works', 'Share this now!', 'It opened in 2019', 'A third of adults skip breakfast']) {
+    assert.deepEqual([...new Set(findMatches(text).map(match => match.id))].sort(), findFlags(text).sort());
+  }
 });

@@ -34,7 +34,8 @@
       // Dates have their own sign. Names such as COVID-19 and B12 are not amounts.
       ignore: new RegExp(`${DATE.source}|\\b[a-z]+-?\\d+\\b`, 'gi'),
       patterns: [
-        /\d/,
+        // The whole amount, such as "$5", "40%" and "2 million", so that all of it can be marked.
+        /[$€£¥]?\d+(?:[.,:]\d+)*(?: ?%| (?:percent|hundred|thousand|million|billion|trillion)\b)?/i,
         /\b(?:half|double[sd]?|triple[sd]?|twice|dozens|hundreds|thousands|millions|billions|percent)\b/i,
         /\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?![ -](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b)/i,
         // "One third" is an amount; an article plus ordinal needs a fraction context.

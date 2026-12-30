@@ -41,6 +41,10 @@ body.dark .input-card{border-color:#46554d}
 .checks{list-style:none;margin:0 0 24px;padding:0}
 .checks li{display:grid;grid-template-columns:180px 1fr;gap:14px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
 .checks strong{color:#965015}
+.checks .found{display:block;color:var(--muted);overflow-wrap:anywhere}
+/* Underlined as well as tinted, so colour is not the only cue. */
+.claim-top mark{color:inherit;background:#fff1c4;text-decoration:underline 2px #c96a26;text-underline-offset:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.claim-top sup{display:inline-block;padding:0 2px;font:700 11px/1 'Noto Sans',sans-serif;vertical-align:super;text-decoration:none;user-select:none;-webkit-user-select:none}
 .search-row{margin-bottom:26px}
 .search-row .field{max-width:360px}
 .search-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -61,6 +65,7 @@ body.dark .input-card{border-color:#46554d}
 body.dark .status.contradicted{color:#ffb8ae;background:#4a211c}
 body.dark .status.opinion{color:#d4ddd8;background:#2a3530}
 body.dark .checks strong{color:#ffd29f}
+body.dark .claim-top mark{background:#4b2d18;text-decoration-color:#ffd29f}
 body.dark .toast{color:var(--paper)}
 /* A backdrop-filter would pin the fixed bottom menu to the top bar instead of the screen. */
 @media(max-width:800px){.topbar{backdrop-filter:none;background:var(--paper)}body.dark .topbar{background:var(--paper)}.icon-btn{margin-left:auto}.checks li{grid-template-columns:1fr;gap:2px}.add-source form{grid-template-columns:1fr}}
@@ -95,4 +100,5 @@ body.dark .status.misleading{color:#965015;background:var(--yellow)}
 body.dark .status.unverified,body.dark .status.opinion{color:#5f6864;background:#edf0ee}
 body.dark .status.contradicted{color:var(--red);background:#fbe9e6}
 body.dark .checks strong{color:#965015}
+body.dark .claim-top mark{background:#fff1c4;text-decoration-color:#c96a26}
 }

@@ -96,12 +96,45 @@
     return ABBREVIATION.test(text) ? text : text.replace(/[.…]+$/, '');
   }
 
-  function findFlags(text) {
+  const SEARCHES = new Map(RULES.map(rule => [rule, rule.patterns.map(pattern => new RegExp(pattern.source, pattern.flags + 'g'))]));
+
+  // Each part of the text that caused a warning sign: [{ id, start, end }], in the order of the text.
+  // Matches of the same sign that overlap or touch become one.
+  function findMatches(text) {
     const plain = text.replace(/[‘’]/g, "'");
-    return RULES.filter(rule => {
-      const target = rule.ignore ? plain.replace(rule.ignore, ' ') : plain;
-      return rule.patterns.some(pattern => pattern.test(target));
-    }).map(rule => rule.id);
+    const found = [];
+    for (const [rule, patterns] of SEARCHES) {
+      // Ignored text becomes one space, so remember where each part of the rest came from.
+      const parts = [];
+      let target = '';
+      let from = 0;
+      const keep = to => { parts.push({ at: target.length, from }); target += plain.slice(from, to); };
+      for (const skipped of rule.ignore ? plain.matchAll(rule.ignore) : []) {
+        keep(skipped.index);
+        target += ' ';
+        from = skipped.index + skipped[0].length;
+      }
+      keep(plain.length);
+      const original = index => {
+        const part = parts.findLast(item => item.at <= index);
+        return part.from + index - part.at;
+      };
+
+      const matches = patterns.flatMap(pattern => [...target.matchAll(pattern)])
+        .map(match => ({ id: rule.id, start: original(match.index), end: original(match.index + match[0].length - 1) + 1 }))
+        .sort((a, b) => a.start - b.start);
+      for (const match of matches) {
+        const last = found.at(-1);
+        if (last?.id === rule.id && match.start <= last.end) last.end = Math.max(last.end, match.end);
+        else found.push(match);
+      }
+    }
+    return found.sort((a, b) => a.start - b.start || a.end - b.end);
+  }
+
+  function findFlags(text) {
+    const found = new Set(findMatches(text).map(match => match.id));
+    return RULES.map(rule => rule.id).filter(id => found.has(id));
   }
 
   function isOpinion(text, flags) {
@@ -249,7 +282,7 @@
     return lines.join('\n');
   }
 
-  const api = { extractClaims, notEnglish, splitSentences, findFlags, keywords, claimStatus, searchLinks, webAddress, toMarkdown, RULES, RELATIONSHIPS, MAX_CLAIMS };
+  const api = { extractClaims, notEnglish, splitSentences, findMatches, findFlags, keywords, claimStatus, searchLinks, webAddress, toMarkdown, RULES, RELATIONSHIPS, MAX_CLAIMS };
   if (isNode) module.exports = api;
   else root.ClaimLensEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

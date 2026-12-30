@@ -1,4 +1,4 @@
-const { extractClaims, notEnglish, claimStatus, searchLinks, webAddress, toMarkdown, RULES, RELATIONSHIPS } = ClaimLensEngine;
+const { extractClaims, notEnglish, findMatches, claimStatus, searchLinks, webAddress, toMarkdown, RULES, RELATIONSHIPS } = ClaimLensEngine;
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -103,9 +103,46 @@ function linksHTML(query) {
   return searchLinks(query).map(site => `<a href="${escapeHTML(site.url)}" target="_blank" rel="noopener noreferrer">${site.name} ↗</a>`).join('');
 }
 
+function signsOf(claim) {
+  return claim.opinion ? [] : RULES.filter(rule => claim.flags.includes(rule.id));
+}
+
+function matchesOf(claim) {
+  const ids = signsOf(claim).map(rule => rule.id);
+  return findMatches(claim.text).filter(match => ids.includes(match.id));
+}
+
+// Marks the words that caused each sign. The number after them is the number of the sign in the list below.
+function claimTextHTML(claim) {
+  const signs = signsOf(claim).map(rule => rule.id);
+  const matches = matchesOf(claim);
+  const cuts = [...new Set([0, claim.text.length, ...matches.flatMap(match => [match.start, match.end])])].sort((a, b) => a - b);
+  let html = '';
+  let open = false;
+  cuts.forEach((cut, i) => {
+    const ending = matches.filter(match => match.end === cut).map(match => signs.indexOf(match.id) + 1).sort((a, b) => a - b);
+    // The list says the same in words, so a screen reader skips the number.
+    if (ending.length) html += `<sup aria-hidden="true">${ending.join(',')}</sup>`;
+    const marked = matches.some(match => match.start <= cut && cut < match.end);
+    if (open && !marked) html += '</mark>';
+    if (!open && marked) html += '<mark>';
+    open = marked;
+    html += escapeHTML(claim.text.slice(cut, cuts[i + 1] ?? cut));
+  });
+  return html;
+}
+
+function checksHTML(claim) {
+  const matches = matchesOf(claim);
+  return signsOf(claim).map((rule, i) => {
+    const words = [...new Set(matches.filter(match => match.id === rule.id).map(match => claim.text.slice(match.start, match.end)))];
+    return `<li><strong>${i + 1}. ${rule.label}</strong><span>${rule.ask}${words.length ? ` <span class="found">Found: ${words.map(word => `“${escapeHTML(word)}”`).join(', ')}</span>` : ''}</span></li>`;
+  }).join('');
+}
+
 function toolsHTML(claim, index) {
-  const checks = RULES.filter(rule => claim.flags.includes(rule.id));
-  return `${checks.length ? `<div class="evidence-label">What to check</div><ul class="checks">${checks.map(rule => `<li><strong>${rule.label}</strong><span>${rule.ask}</span></li>`).join('')}</ul>` : ''}
+  const checks = checksHTML(claim);
+  return `${checks ? `<div class="evidence-label">What to check</div><ul class="checks">${checks}</ul>` : ''}
     <div class="search-row">
       <label class="field-label" for="query-${index}">Search words</label>
       <input class="field" id="query-${index}" data-query value="${escapeHTML(claim.query)}">
@@ -136,7 +173,7 @@ function claimHTML(claim, index) {
   const tone = { SUPPORTED: 'supported', CONTRADICTED: 'contradicted', UNVERIFIED: 'unverified', OPINION: 'opinion' }[status] || 'misleading';
   const showEvidence = !claim.opinion || claim.evidence.length;
   return `<article class="claim-card" data-claim="${index}">
-    <div class="claim-top"><span class="claim-num">Claim ${index + 1}</span><h3>${escapeHTML(claim.text)}</h3><span class="status ${tone}">${escapeHTML(label)}</span></div>
+    <div class="claim-top"><span class="claim-num">Claim ${index + 1}</span><h3>${claimTextHTML(claim)}</h3><span class="status ${tone}">${escapeHTML(label)}</span></div>
     <div class="claim-body">
       ${!claim.opinion ? toolsHTML(claim, index) : ''}
       ${showEvidence ? `<div class="evidence-label">Sources (${claim.evidence.length})</div>
@@ -314,7 +351,7 @@ $('#editForm').addEventListener('submit', event => {
   if (empty) { empty.value = ''; empty.reportValidity(); return; }
 
   const claims = fields.map((field, i) => {
-    const text = field.value.trim();
+    const text = field.value.replace(/\s+/g, ' ').trim();
     // Preserve custom search words if the reader hasn't changed the text.
     if (i === 0 && text === original.text) return original;
     const base = i === 0 ? original : { evidence: [], opinion: false };

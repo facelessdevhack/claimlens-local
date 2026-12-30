@@ -261,6 +261,51 @@ test('English text gets no language note', () => {
   }
 });
 
+function headingOf(text, change = report => report) {
+  const app = loadApp();
+  app.element('#claimInput').value = text;
+  app.element('#analyzeBtn').listeners.click();
+  const [report] = JSON.parse(app.storage.get('claimlens-local-history'));
+  const later = loadApp();
+  later.storage.set('claimlens-local-history', JSON.stringify([change(report)]));
+  later.navigateToHash(`#report=${report.id}`);
+  const html = later.element('#claimsList').innerHTML;
+  return { html, heading: html.match(/<h3>(.*?)<\/h3>/s)[1] };
+}
+
+test('the words behind each sign are marked with the number of the sign', () => {
+  const { html, heading } = headingOf('New research proves that coffee improves memory by 40%.');
+  assert.equal(heading, '<mark>New research<sup aria-hidden="true">4</sup> proves<sup aria-hidden="true">2</sup></mark> that coffee ' +
+    '<mark>improves<sup aria-hidden="true">3</sup></mark> memory by <mark>40%<sup aria-hidden="true">1</sup></mark>');
+  assert.match(html, /<strong>2\. Unnamed source<\/strong><span>[^<]* <span class="found">Found: “research proves”<\/span>/);
+});
+
+test('a sign that matches twice marks both places with the same number', () => {
+  const { html, heading } = headingOf('It rose 40% and then 2 million left');
+  assert.equal(heading, 'It rose <mark>40%<sup aria-hidden="true">1</sup></mark> and then <mark>2 million<sup aria-hidden="true">1</sup></mark> left');
+  assert.match(html, /Found: “40%”, “2 million”</);
+});
+
+test('two signs on the same words share one mark', () => {
+  const { heading } = headingOf('He said everyone knows it');
+  assert.equal(heading, 'He said <mark>everyone<sup aria-hidden="true">1</sup> knows<sup aria-hidden="true">2</sup></mark> it');
+});
+
+test('pasted HTML stays text around and inside the marks', () => {
+  const { html, heading } = headingOf('More <img src=x onerror=alert(1)> cures than <b>40%</b> of "drugs" & pills');
+  assert.doesNotMatch(html, /<img|<b>40/);
+  assert.equal(heading.replace(/<sup.*?<\/sup>|<\/?mark>/g, ''), 'More &lt;img src=x onerror=alert(1)&gt; cures than &lt;b&gt;40%&lt;/b&gt; of &quot;drugs&quot; &amp; pills');
+  assert.match(heading, /<mark>/);
+});
+
+test('an opinion has no marks, and a sign saved without a match still shows', () => {
+  assert.doesNotMatch(headingOf('I think it is the best film').html, /<mark>|class="found"/);
+  const { html, heading } = headingOf('It has 40 rooms', report => ({ ...report, claims: [{ ...report.claims[0], flags: ['cause'] }] }));
+  assert.equal(heading, 'It has 40 rooms');
+  assert.match(html, /1\. Cause and effect/);
+  assert.doesNotMatch(html, /class="found"/);
+});
+
 function openEditor(app, index = 0) {
   const button = { focus() {}, dataset: { action: 'edit-claim' }, closest: () => ({ dataset: { claim: String(index) } }) };
   app.element('#claimsList').listeners.click({ target: { closest: () => button } });
@@ -317,6 +362,21 @@ test('splitting inserts a claim in place without duplicating evidence or losing 
   openEditor(app, 1);
   assert.equal(app.element('#firstClaim').value, claims[1].text);
   assert.equal(app.element('#secondClaim').disabled, true);
+});
+
+test('line breaks in both edited parts stay inside the copied headings', async () => {
+  const app = loadApp();
+  app.element('#claimInput').value = example;
+  app.element('#analyzeBtn').listeners.click();
+  openEditor(app);
+  const first = app.element('#firstClaim');
+  first.value = '  The library\nsold 40 tickets  and is\r\nalways open ';
+  first.selectionStart = first.value.indexOf('and');
+  app.element('#splitClaim').listeners.click();
+  saveEdit(app);
+  await app.element('#copyBtn').listeners.click();
+  assert.match(app.copied[0], /^## 1\. The library sold 40 tickets$/m);
+  assert.match(app.copied[0], /^## 2\. and is always open$/m);
 });
 
 test('an edit is still copyable when storage is blocked', async () => {
